@@ -1200,7 +1200,10 @@ HTML_DASHBOARD = """<!DOCTYPE html>
           </div>
         `).join('');
       } catch (err) {
-        list.innerHTML = `<div style="color: var(--rose);">Diagnostic Error: ${err.message}</div>`;
+        const errDiv = document.createElement('div');
+        errDiv.style.color = 'var(--rose)';
+        errDiv.textContent = `Diagnostic Error: ${err.message}`;
+        list.replaceChildren(errDiv);
       }
     }
 
@@ -1246,12 +1249,27 @@ HTML_DASHBOARD = """<!DOCTYPE html>
 class UnifiedServiceServer(BaseHTTPRequestHandler):
     """Zero-dependency HTTP Handler serving the self-contained UI and REST API."""
 
+    @staticmethod
+    def _is_allowed_origin(origin):
+        if not origin:
+            return False
+        parsed = urlparse(origin)
+        return parsed.scheme in ("http", "https") and parsed.hostname in ("localhost", "127.0.0.1")
+
     def send_cors_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin", "")
+        if self._is_allowed_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
     def do_OPTIONS(self):
+        origin = self.headers.get("Origin", "")
+        if origin and not self._is_allowed_origin(origin):
+            self.send_response(403)
+            self.end_headers()
+            return
         self.send_response(200)
         self.send_cors_headers()
         self.end_headers()
@@ -1324,6 +1342,12 @@ class UnifiedServiceServer(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        origin = self.headers.get("Origin", "")
+        if origin and not self._is_allowed_origin(origin):
+            self.send_response(403)
+            self.end_headers()
+            return
+
         path = urlparse(self.path).path.rstrip("/")
 
         # Shutdown endpoint
