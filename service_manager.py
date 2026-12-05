@@ -371,17 +371,17 @@ def cmd_start(service_name):
                 if pids:
                     continue
 
-            log_f = open(cfg["log_file"], "a")
-            env = dict(os.environ, CI="true")
-            proc = subprocess.Popen(
-                cfg["start_cmd"],
-                cwd=cfg["cwd"],
-                stdout=log_f,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-                env=env,
-                start_new_session=True
-            )
+            with open(cfg["log_file"], "a") as log_f:
+                env = dict(os.environ, CI="true")
+                proc = subprocess.Popen(
+                    cfg["start_cmd"],
+                    cwd=cfg["cwd"],
+                    stdout=log_f,
+                    stderr=subprocess.STDOUT,
+                    stdin=subprocess.DEVNULL,
+                    env=env,
+                    start_new_session=True
+                )
             with open(cfg["pid_file"], "w") as f:
                 f.write(str(proc.pid))
 
@@ -1445,13 +1445,13 @@ def cmd_ui_start(port=5174, foreground=False):
         return
 
     # Start in background daemon mode
-    log_f = open(UI_LOG_FILE, "a")
-    proc = subprocess.Popen(
-        [sys.executable, os.path.realpath(__file__), "ui", "run", "--port", str(port)],
-        stdout=log_f,
-        stderr=subprocess.STDOUT,
-        start_new_session=True
-    )
+    with open(UI_LOG_FILE, "a") as log_f:
+        proc = subprocess.Popen(
+            [sys.executable, os.path.realpath(__file__), "ui", "run", "--port", str(port)],
+            stdout=log_f,
+            stderr=subprocess.STDOUT,
+            start_new_session=True
+        )
     with open(UI_PID_FILE, "w") as f:
         f.write(str(proc.pid))
 
@@ -1476,9 +1476,9 @@ def cmd_ui_restart(port=5174):
     cmd_ui_start(port=port, foreground=False)
 
 
-def cmd_serve_ui(port=5174):
+def cmd_serve_ui(port=5174, host="127.0.0.1"):
     """Start the self-contained UI server on port 5174 (foreground)."""
-    server_address = ("", port)
+    server_address = (host, port)
     httpd = HTTPServer(server_address, UnifiedServiceServer)
     print(f"\n{CLR_BOLD}{CLR_CYAN}======================================================================{CLR_RESET}")
     print(f"{CLR_BOLD}{CLR_GREEN}⚡ IoT Multi-Tier Fleet & Service Control Center LIVE!{CLR_RESET}")
