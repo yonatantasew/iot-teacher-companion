@@ -13,6 +13,7 @@ venv/
 
 # Runtime & local state
 .service_pids/
+.vercel/
 *.db
 *.sqlite
 *.log
