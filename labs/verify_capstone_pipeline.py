@@ -16,7 +16,7 @@ import paho.mqtt.client as mqtt
 
 print("================================================================")
 print("   INSTRUCTOR DIAGNOSTIC: IoT CAPSTONE FULL-STACK VERIFICATION   ")
-print("================================================================\\n")
+print("================================================================\n")
 
 # 1. TCP Port Healthchecks
 services = [
@@ -40,11 +40,11 @@ for name, host, port in services:
     sock.close()
 
 if not all_ports_ok:
-    print("\\n[ABORT] One or more core infrastructure ports are unreachable.")
+    print("\n[ABORT] One or more core infrastructure ports are unreachable.")
     exit(1)
 
 # 2. Live MQTT Pub/Sub Round-Trip via EMQX
-print("\\n--- Step 2: EMQX MQTT Broker End-to-End Pub/Sub Test ---")
+print("\n--- Step 2: EMQX MQTT Broker End-to-End Pub/Sub Test ---")
 received_messages = []
 
 def on_connect(client, userdata, flags, reason_code, properties=None):
@@ -75,7 +75,7 @@ client.loop_start()
 time.sleep(0.5)
 
 # Publish 3 synthetic industrial telemetry packets
-print("\\n  Publishing 3 test telemetry frames (QoS 1)...")
+print("\n  Publishing 3 test telemetry frames (QoS 1)...")
 for i in range(1, 4):
     sample = {
         "device_id": "industrial_motor_01",
@@ -98,7 +98,7 @@ else:
     print(f"  [✗ FAIL] Expected 3 packets, but received {len(received_messages)}.")
 
 # 3. InfluxDB v2 Time-Series Ingestion Test
-print("\\n--- Step 3: InfluxDB v2 Time-Series Ingestion & Storage Test ---")
+print("\n--- Step 3: InfluxDB v2 Time-Series Ingestion & Storage Test ---")
 INFLUX_ORG = "industrial_iot"
 INFLUX_BUCKET = "telemetry_hot"
 INFLUX_TOKEN = "supersecret_token_123456789"
@@ -127,7 +127,7 @@ except Exception as e:
     print(f"  [✗ FAIL] InfluxDB write failed: {e}")
 
 # 4. Verify Grafana API Health
-print("\\n--- Step 4: Grafana 10 Operational Dashboard Health Check ---")
+print("\n--- Step 4: Grafana 10 Operational Dashboard Health Check ---")
 try:
     with urllib.request.urlopen("http://127.0.0.1:3000/api/health", timeout=3.0) as resp:
         data = json.loads(resp.read().decode('utf-8'))
@@ -135,6 +135,6 @@ try:
 except Exception as e:
     print(f"  [✗ FAIL] Grafana healthcheck failed: {e}")
 
-print("\\n================================================================")
+print("\n================================================================")
 print("   CAPSTONE AUDIT RESULT: ALL CORE TIERS VERIFIED OPERATIONAL   ")
 print("================================================================")

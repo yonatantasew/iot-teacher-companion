@@ -37,7 +37,7 @@ def voltage_to_temp(voltage):
 def main():
     print("==================================================================")
     print("   MODULE 0 RECAP: THE PHYSICAL-TO-DIGITAL SIGNAL CONVERTER LAB   ")
-    print("==================================================================\\n")
+    print("==================================================================\n")
 
     test_temperatures = [22.45, 65.18, 98.72]
 
@@ -58,23 +58,23 @@ def main():
         # HTTP JSON Payload
         http_body = json.dumps({"sensor": "motor_01", "temp": round(temp, 2), "ts": int(time.time())})
         http_headers = (
-            "POST /api/v1/telemetry HTTP/1.1\\r\\n"
-            "Host: api.enterprise-iot.com\\r\\n"
-            "Content-Type: application/json\\r\\n"
-            f"Content-Length: {len(http_body)}\\r\\n"
-            "Connection: keep-alive\\r\\n\\r\\n"
+            "POST /api/v1/telemetry HTTP/1.1\r\n"
+            "Host: api.enterprise-iot.com\r\n"
+            "Content-Type: application/json\r\n"
+            f"Content-Length: {len(http_body)}\r\n"
+            "Connection: keep-alive\r\n\r\n"
         )
         http_total = len(http_headers.encode()) + len(http_body.encode())
         
         # Binary Packed (Protobuf / Compact Schema): 2B ID, 4B TS, 2B Temp
         raw_count_10bit, _, _ = simulate_adc(ideal_v, bits=10)
         binary_pack = struct.pack("!H I H", 1, int(time.time()), raw_count_10bit)
-        mqtt_header = b"\\x30" + bytes([len(binary_pack) + 2]) + b"\\x00\\x08tele/mot"
+        mqtt_header = b"\x30" + bytes([len(binary_pack) + 2]) + b"\x00\x08tele/mot"
         mqtt_total = len(mqtt_header) + len(binary_pack)
         
         print(f"     • Web HTTP JSON:     {http_total:3d} bytes (Headers: {len(http_headers.encode())}B, Body: {len(http_body.encode())}B)")
         print(f"     • IoT Binary MQTT:    {mqtt_total:3d} bytes (Header: {len(mqtt_header)}B, Payload: {len(binary_pack)}B)")
-        print(f"     • Bandwidth Savings:  {(1 - mqtt_total/http_total)*100:.1f}% data reduction!\\n")
+        print(f"     • Bandwidth Savings:  {(1 - mqtt_total/http_total)*100:.1f}% data reduction!\n")
 
     print("Takeaway for Trainees: Everything in IoT begins as an imperfect analog voltage.")
     print("Your choice of ADC bit-depth and wire protocol determines precision, battery life, and cellular cost.")
