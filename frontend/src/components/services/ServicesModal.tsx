@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Server,
   X,
@@ -8,6 +8,7 @@ import {
   Square,
   RotateCcw,
   CheckCircle2,
+  AlertTriangle,
   Copy,
   Check,
   Terminal,
@@ -28,109 +29,196 @@ export interface ServiceInfo {
   details: string;
 }
 
+interface PipelineTestItem {
+  id: string;
+  name: string;
+  port: number;
+  passed: boolean;
+  status: string;
+  message: string;
+}
+
+interface PipelineTestResponse {
+  score: string;
+  passed: boolean;
+  tests: PipelineTestItem[];
+}
+
 interface ServicesModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const SERVICE_MANAGER_URL = 'http://localhost:5174';
+
 const FALLBACK_SERVICES: ServiceInfo[] = [
   {
-    id: "emqx",
-    name: "EMQX MQTT Broker",
-    category: "Ingestion Tier",
-    type: "docker",
+    id: 'emqx',
+    name: 'EMQX MQTT Broker',
+    category: 'Ingestion Tier',
+    type: 'docker',
     primary_port: 18083,
     ports: [1883, 8883, 18083],
-    url: "http://localhost:18083",
-    creds: "admin / public",
-    is_online: true,
-    latency_ms: 1.2,
-    details: "Port 18083 listening",
+    url: 'http://localhost:18083',
+    creds: 'admin / public',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
   },
   {
-    id: "influxdb",
-    name: "InfluxDB Time-Series DB",
-    category: "Storage Tier",
-    type: "docker",
+    id: 'influxdb',
+    name: 'InfluxDB Time-Series DB',
+    category: 'Storage Tier',
+    type: 'docker',
     primary_port: 8086,
     ports: [8086],
-    url: "http://localhost:8086",
-    creds: "iot_admin / iot_password123",
-    is_online: true,
-    latency_ms: 0.8,
-    details: "Port 8086 listening",
+    url: 'http://localhost:8086',
+    creds: 'iot_admin / iot_password123 (Org: industrial_iot)',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
   },
   {
-    id: "grafana",
-    name: "Grafana Visualizer",
-    category: "Visualization Tier",
-    type: "docker",
+    id: 'grafana',
+    name: 'Grafana Visualizer',
+    category: 'Visualization Tier',
+    type: 'docker',
     primary_port: 3000,
     ports: [3000],
-    url: "http://localhost:3000",
-    creds: "admin / admin",
-    is_online: true,
-    latency_ms: 0.5,
-    details: "Port 3000 listening",
+    url: 'http://localhost:3000',
+    creds: 'admin / admin',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
   },
   {
-    id: "nodered",
-    name: "Node-RED Integration",
-    category: "Gateway Tier",
-    type: "docker",
+    id: 'nodered',
+    name: 'Node-RED Integration',
+    category: 'Gateway Tier',
+    type: 'docker',
     primary_port: 1880,
     ports: [1880],
-    url: "http://localhost:1880",
-    creds: "None (Classroom Mode)",
-    is_online: true,
-    latency_ms: 0.4,
-    details: "Port 1880 listening",
+    url: 'http://localhost:1880',
+    creds: 'None (Classroom Mode)',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
   },
   {
-    id: "frontend",
-    name: "React + Vite Academy",
-    category: "Presentation Tier",
-    type: "host",
+    id: 'kafka',
+    name: 'Apache Kafka (KRaft)',
+    category: 'Streaming Tier',
+    type: 'docker',
+    primary_port: 9092,
+    ports: [9092],
+    url: null,
+    creds: 'PLAINTEXT',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
+  },
+  {
+    id: 'thingsboard',
+    name: 'ThingsBoard Digital Twin',
+    category: 'Twin Tier',
+    type: 'docker',
+    primary_port: 9090,
+    ports: [9090],
+    url: 'http://localhost:9090',
+    creds: 'sysadmin@thingsboard.org / sysadmin',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
+  },
+  {
+    id: 'frontend',
+    name: 'React + Vite Academy',
+    category: 'Presentation Tier',
+    type: 'host',
     primary_port: 5173,
     ports: [5173],
-    url: "http://localhost:5173",
-    creds: "Public Web App",
-    is_online: true,
-    latency_ms: 0.1,
-    details: "Port 5173 active",
+    url: 'http://localhost:5173',
+    creds: 'Public Web App',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
+  },
+  {
+    id: 'telemetry',
+    name: 'Edge Telemetry Simulator',
+    category: 'Simulation Tier',
+    type: 'host',
+    primary_port: null,
+    ports: [],
+    url: null,
+    creds: 'Simulates 10 industrial machines',
+    is_online: false,
+    latency_ms: null,
+    details: 'Service manager offline — status unknown',
   },
 ];
 
+async function queryServicesApi(): Promise<{ services: ServiceInfo[] | null; reachable: boolean }> {
+  try {
+    const res = await fetch(`${SERVICE_MANAGER_URL}/api/services`);
+    if (!res.ok) {
+      return { services: null, reachable: false };
+    }
+    const data = await res.json();
+    if (Array.isArray(data.services)) {
+      return { services: data.services, reachable: true };
+    }
+    return { services: null, reachable: false };
+  } catch {
+    return { services: null, reachable: false };
+  }
+}
+
 export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose }) => {
   const [services, setServices] = useState<ServiceInfo[]>(FALLBACK_SERVICES);
+  const [managerReachable, setManagerReachable] = useState<boolean | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [testResult, setTestResult] = useState<string | null>(null);
 
-  const fetchServices = async () => {
-    try {
+  const refreshServices = useCallback(async (showSpinner = true) => {
+    if (showSpinner) {
       setLoading(true);
-      const res = await fetch('http://localhost:5174/api/services');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.services) {
-          setServices(data.services);
-        }
-      }
-    } catch {
-      // API might be starting or offline, fallback remains
-    } finally {
+    }
+    const { services: nextServices, reachable } = await queryServicesApi();
+    setManagerReachable(reachable);
+    if (nextServices) {
+      setServices(nextServices);
+    }
+    if (showSpinner) {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      fetchServices();
-      const interval = setInterval(fetchServices, 4000);
-      return () => clearInterval(interval);
-    }
+    if (!isOpen) return;
+
+    let cancelled = false;
+    const poll = async () => {
+      const { services: nextServices, reachable } = await queryServicesApi();
+      if (cancelled) return;
+      setManagerReachable(reachable);
+      if (nextServices) {
+        setServices(nextServices);
+      }
+      setLoading(false);
+    };
+
+    void poll();
+    const interval = setInterval(() => {
+      void poll();
+    }, 4000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [isOpen]);
 
   const handleCopy = (text: string, id: string) => {
@@ -142,27 +230,42 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
   const handleAction = async (serviceId: string, action: 'start' | 'stop' | 'restart') => {
     try {
       setActionLoading((prev) => ({ ...prev, [serviceId]: true }));
-      await fetch(`http://localhost:5174/api/services/${serviceId}/${action}`, {
+      const res = await fetch(`${SERVICE_MANAGER_URL}/api/services/${serviceId}/${action}`, {
         method: 'POST',
       });
-      await fetchServices();
-    } catch (e) {
-      console.error(`Failed to ${action} service ${serviceId}:`, e);
+      if (!res.ok) {
+        setTestResult(`Action "${action}" on ${serviceId} failed (HTTP ${res.status}).`);
+      }
+      await refreshServices(false);
+    } catch {
+      setManagerReachable(false);
+      setTestResult(`Cannot ${action} "${serviceId}": Service Manager (port 5174) is offline. Run ./iot-ctl ui first.`);
     } finally {
       setActionLoading((prev) => ({ ...prev, [serviceId]: false }));
     }
   };
 
   const handleRunDiagnostic = async () => {
-    setTestResult("Running end-to-end diagnostic probes on Ports 1883, 18083, 8086, 3000, 1880, 5173...");
+    setTestResult('Running end-to-end diagnostic probes via Service Manager (/api/test)...');
     try {
-      await fetchServices();
-      const online = services.filter((s) => s.is_online).length;
-      setTimeout(() => {
-        setTestResult(`Diagnostic Complete: ${online}/${services.length} services verified responding. All core telemetry channels functional.`);
-      }, 600);
+      const [testRes] = await Promise.all([
+        fetch(`${SERVICE_MANAGER_URL}/api/test`),
+        refreshServices(false),
+      ]);
+      if (!testRes.ok) {
+        setTestResult(`Diagnostic probe failed (HTTP ${testRes.status}).`);
+        return;
+      }
+      const data: PipelineTestResponse = await testRes.json();
+      const failedNames = data.tests.filter((t) => !t.passed).map((t) => `${t.name} (${t.port})`);
+      if (failedNames.length === 0) {
+        setTestResult(`Diagnostic Complete: ${data.score}. All core telemetry channels functional.`);
+      } else {
+        setTestResult(`Diagnostic Complete: ${data.score}. Offline: ${failedNames.join(', ')}.`);
+      }
     } catch {
-      setTestResult("Diagnostic completed with local cache.");
+      setManagerReachable(false);
+      setTestResult('Service Manager (port 5174) is offline. Start it with `./iot-ctl ui` to run live probes.');
     }
   };
 
@@ -184,8 +287,14 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
                 <h2 className="text-base font-bold text-white">
                   Multi-Tier Service Manager
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  {onlineCount}/{services.length} Online
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                    managerReachable === false
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                  }`}
+                >
+                  {managerReachable === false ? 'Manager Offline' : `${onlineCount}/${services.length} Online`}
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
@@ -206,7 +315,7 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <button
-              onClick={fetchServices}
+              onClick={() => void refreshServices(true)}
               disabled={loading}
               className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition"
               title="Refresh Status"
@@ -224,6 +333,20 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          {managerReachable === false && (
+            <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-3 text-xs text-amber-200">
+              <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">Service Manager API (port 5174) is not reachable.</span>{' '}
+                Live status and Start/Stop controls require the local control hub. Run{' '}
+                <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">
+                  python3 service_manager.py ui
+                </code>{' '}
+                (or <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">./iot-ctl ui</code>) to connect.
+              </div>
+            </div>
+          )}
+
           {/* Quick CLI Banner */}
           <div className="p-3.5 bg-zinc-900/90 border border-zinc-800 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-2 text-xs font-mono text-zinc-300">
