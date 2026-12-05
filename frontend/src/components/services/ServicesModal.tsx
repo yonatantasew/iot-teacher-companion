@@ -175,8 +175,14 @@ async function queryServicesApi(): Promise<{ services: ServiceInfo[] | null; rea
 }
 
 export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose }) => {
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
   const [services, setServices] = useState<ServiceInfo[]>(FALLBACK_SERVICES);
-  const [managerReachable, setManagerReachable] = useState<boolean | null>(null);
+  const [managerReachable, setManagerReachable] = useState<boolean | null>(
+    isLocalHost ? null : false
+  );
   const [loading, setLoading] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
@@ -197,7 +203,7 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
   }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !isLocalHost) return;
 
     let cancelled = false;
     const poll = async () => {
@@ -219,7 +225,7 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
       cancelled = true;
       clearInterval(interval);
     };
-  }, [isOpen]);
+  }, [isOpen, isLocalHost]);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -337,12 +343,25 @@ export const ServicesModal: React.FC<ServicesModalProps> = ({ isOpen, onClose })
             <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-3 text-xs text-amber-200">
               <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
               <div>
-                <span className="font-semibold">Service Manager API (port 5174) is not reachable.</span>{' '}
-                Live status and Start/Stop controls require the local control hub. Run{' '}
-                <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">
-                  python3 service_manager.py ui
-                </code>{' '}
-                (or <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">./iot-ctl ui</code>) to connect.
+                {isLocalHost ? (
+                  <>
+                    <span className="font-semibold">Service Manager API (port 5174) is not reachable.</span>{' '}
+                    Live status and Start/Stop controls require the local control hub. Run{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">
+                      python3 service_manager.py ui
+                    </code>{' '}
+                    (or <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">./iot-ctl ui</code>) to connect.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold">Hosted Academy Mode:</span>{' '}
+                    The Docker lab stack (EMQX, Kafka, InfluxDB, Grafana, ThingsBoard, Node-RED) runs locally on your lab machine or VM, not in the cloud web host. Clone the repo and run{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-black/50 border border-amber-500/20 text-amber-300">
+                      python3 service_manager.py ui
+                    </code>{' '}
+                    locally to manage containers.
+                  </>
+                )}
               </div>
             </div>
           )}
